@@ -1,3 +1,5 @@
+```mermaid
+
 flowchart LR
 
     %% =====================================================
@@ -177,4 +179,5 @@ flowchart LR
     class E1,E2,E3,E4,E5,E6 eletronico;
 
     class L1 fisico;
-    class L2 eletronico;
+    class L2 eletronico;	
+	```
