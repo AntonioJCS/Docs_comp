@@ -1,38 +1,38 @@
 
 ## Demandantes Legais
 
-|Agrupamento|Demandante Legal|Categoria Operacional|Variações / Subtipos|Demandas Mais Comuns em Bancos|
-|---|---|---|---|---|
-|Judiciário|Tribunais de Justiça (TJ)|Cível|TJSP, TJRJ, TJMG etc.|Revisão contratual, fraude, negativação indevida, cobrança, danos morais|
-|Judiciário|Juizados Especiais Cíveis (JEC)|Cível|Pequenas causas|Relação de consumo, cobranças, serviços bancários|
-|Judiciário|Varas Cíveis|Cível|Vara comum, empresarial, consumidor|Contratos, empréstimos, cartões, fraudes|
-|Judiciário|Justiça Federal|Cível|TRF, Varas Federais|FGTS, FIES, BACEN, temas regulatórios|
-|Judiciário|Varas do Trabalho|Trabalhista|1ª instância trabalhista|Horas extras, assédio, verbas rescisórias|
-|Judiciário|Tribunais Regionais do Trabalho (TRT)|Trabalhista|TRT-2, TRT-15 etc.|Recursos trabalhistas|
-|Judiciário|Tribunal Superior do Trabalho (TST)|Trabalhista|Instância superior|Recursos e uniformização jurisprudencial|
-|Órgãos Oficiais|Oficiais de Justiça|Ofício|Mandados presenciais|Citação, intimação, penhora, busca de bens|
-|Órgãos Oficiais|Cartórios Judiciais|Ofício|Secretarias e distribuições|Solicitação documental, movimentações processuais|
-|Órgãos Oficiais|SISBAJUD|Ofício|Bloqueio judicial|Bloqueio e desbloqueio de contas|
-|Órgãos Oficiais|RENAJUD|Ofício|Restrição veicular|Penhora e restrição de veículos|
-|Órgãos Oficiais|INFOJUD|Ofício|Dados fiscais|Requisição de informações fiscais|
-|Órgãos Oficiais|SERASAJUD|Ofício|Restrições cadastrais|Inclusão/remoção de restrições|
-|Reguladores|Banco Central (BACEN)|Canais Críticos|Ouvidoria BACEN|Reclamações financeiras e regulatórias|
-|Reguladores|CVM|Cível / Regulatório|Mercado financeiro|Fiscalização de investimentos|
-|Reguladores|SUSEP|Cível / Regulatório|Seguros e previdência|Produtos securitários|
-|Consumidor|PROCON|Canais Críticos|Estadual e municipal|Reclamações consumeristas|
-|Consumidor|Consumidor.gov.br|Canais Críticos|Plataforma federal|Reclamações digitais|
-|Consumidor|Reclame Aqui|Canais Críticos|Plataforma privada|Insatisfação de clientes|
-|Fiscalização|Ministério Público (MP)|Cível|Estadual e Federal|Ações coletivas, investigação|
-|Fiscalização|Defensoria Pública|Cível|Estadual e Federal|Defesa de hipossuficientes|
-|Fiscalização|Ministério do Trabalho|Trabalhista|Fiscalização trabalhista|Irregularidades trabalhistas|
-|Segurança Pública|Delegacias Civis|Ofício|Crimes financeiros|Fraudes, estelionato|
-|Segurança Pública|Polícia Federal|Ofício|Crimes federais|Lavagem de dinheiro, fraudes complexas|
-|Atendimento|Ouvidoria|Canais Críticos|Interna|Escalonamento de reclamações|
-|Atendimento|SAC|Canais Críticos|Atendimento primário|Demandas operacionais e relacionamento|
-|Atendimento|Atendimento Executivo|Canais Críticos|Alta criticidade|Clientes VIP, crises reputacionais|
-|Particular|Pessoa Física|Cível|Clientes e terceiros|Processos consumeristas|
-|Particular|Ex-funcionários|Trabalhista|Colaboradores desligados|Reclamações trabalhistas|
-|Particular|Empresas|Cível|Parceiros e fornecedores|Contratos, cobranças, disputas comerciais|
+| Agrupamento       | Demandante Legal                      | Categoria Operacional | Variações / Subtipos                | Demandas Mais Comuns em Bancos                                           |
+| ----------------- | ------------------------------------- | --------------------- | ----------------------------------- | ------------------------------------------------------------------------ |
+| Judiciário        | Tribunais de Justiça (TJ)             | Cível                 | TJSP, TJRJ, TJMG etc.               | Revisão contratual, fraude, negativação indevida, cobrança, danos morais |
+| Judiciário        | Juizados Especiais Cíveis (JEC)       | Cível                 | Pequenas causas                     | Relação de consumo, cobranças, serviços bancários                        |
+| Judiciário        | Varas Cíveis                          | Cível                 | Vara comum, empresarial, consumidor | Contratos, empréstimos, cartões, fraudes                                 |
+| Judiciário        | Justiça Federal                       | Cível                 | TRF, Varas Federais                 | FGTS, FIES, BACEN, temas regulatórios                                    |
+| Judiciário        | Varas do Trabalho                     | Trabalhista           | 1ª instância trabalhista            | Horas extras, assédio, verbas rescisórias                                |
+| Judiciário        | Tribunais Regionais do Trabalho (TRT) | Trabalhista           | TRT-2, TRT-15 etc.                  | Recursos trabalhistas                                                    |
+| Judiciário        | Tribunal Superior do Trabalho (TST)   | Trabalhista           | Instância superior                  | Recursos e uniformização jurisprudencial                                 |
+| Órgãos Oficiais   | Oficiais de Justiça                   | Ofício                | Mandados presenciais                | Citação, intimação, penhora, busca de bens                               |
+| Órgãos Oficiais   | Cartórios Judiciais                   | Ofício                | Secretarias e distribuições         | Solicitação documental, movimentações processuais                        |
+| Órgãos Oficiais   | SISBAJUD                              | Ofício                | Bloqueio judicial                   | Bloqueio e desbloqueio de contas                                         |
+| Órgãos Oficiais   | RENAJUD                               | Ofício                | Restrição veicular                  | Penhora e restrição de veículos                                          |
+| Órgãos Oficiais   | INFOJUD                               | Ofício                | Dados fiscais                       | Requisição de informações fiscais                                        |
+| Órgãos Oficiais   | SERASAJUD                             | Ofício                | Restrições cadastrais               | Inclusão/remoção de restrições                                           |
+| Reguladores       | Banco Central (BACEN)                 | Canais Críticos       | Ouvidoria BACEN                     | Reclamações financeiras e regulatórias                                   |
+| Reguladores       | CVM                                   | Canais Críticos       | Mercado financeiro                  | Fiscalização de investimentos                                            |
+| Reguladores       | SUSEP                                 | Canais Críticos       | Seguros e previdência               | Produtos securitários                                                    |
+| Consumidor        | PROCON                                | Canais Críticos       | Estadual e municipal                | Reclamações consumeristas                                                |
+| Consumidor        | Consumidor.gov.br                     | Canais Críticos       | Plataforma federal                  | Reclamações digitais                                                     |
+| Consumidor        | Reclame Aqui                          | Canais Críticos       | Plataforma privada                  | Insatisfação de clientes                                                 |
+| Fiscalização      | Ministério Público (MP)               | Cível                 | Estadual e Federal                  | Ações coletivas, investigação                                            |
+| Fiscalização      | Defensoria Pública                    | Cível                 | Estadual e Federal                  | Defesa de hipossuficientes                                               |
+| Fiscalização      | Ministério do Trabalho                | Trabalhista           | Fiscalização trabalhista            | Irregularidades trabalhistas                                             |
+| Segurança Pública | Delegacias Civis                      | Ofício                | Crimes financeiros                  | Fraudes, estelionato                                                     |
+| Segurança Pública | Polícia Federal                       | Ofício                | Crimes federais                     | Lavagem de dinheiro, fraudes complexas                                   |
+| Atendimento       | Ouvidoria                             | Canais Críticos       | Interna                             | Escalonamento de reclamações                                             |
+| Atendimento       | SAC                                   | Canais Críticos       | Atendimento primário                | Demandas operacionais e relacionamento                                   |
+| Atendimento       | Atendimento Executivo                 | Canais Críticos       | Alta criticidade                    | Clientes VIP, crises reputacionais                                       |
+| Particular        | Pessoa Física                         | Cível                 | Clientes e terceiros                | Processos consumeristas                                                  |
+| Particular        | Ex-funcionários                       | Trabalhista           | Colaboradores desligados            | Reclamações trabalhistas                                                 |
+| Particular        | Empresas                              | Cível                 | Parceiros e fornecedores            | Contratos, cobranças, disputas comerciais                                |
 
 | Macrogrupo                    | Exemplos                                  | Natureza                            |
 | ----------------------------- | ----------------------------------------- | ----------------------------------- |
