@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prazos por etapa</title>
+<style>
+  :root{
+    --bg:#f7f7f5; --card:#ffffff; --ink:#1b1f24; --muted:#6b7280; --line:#e3e5e8;
+    --trans:#b9bdc4; --fila:#f0b955; --exec:#5b8def;
+    --ok:#2e9d62; --warn:#d99a1c; --bad:#d64545; --meta:#1b1f24;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#0f141a; --card:#171e27; --ink:#e8ecf1; --muted:#8c97a6; --line:#273140;
+      --trans:#4a5463; --fila:#e0a640; --exec:#7aa2f7;
+      --ok:#4cc38a; --warn:#e8b339; --bad:#ef6b6b; --meta:#e8ecf1;
+    }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  .wrap{max-width:1100px;margin:0 auto;padding:20px 16px 48px}
+  h1{font-size:22px;margin:0 0 4px}
+  .sub{color:var(--muted);margin:0 0 18px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:16px}
+  .pick{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+  .pick label{color:var(--muted);font-size:13px}
+  select{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit;min-width:260px;max-width:100%}
+  .info{margin-top:10px;color:var(--muted);font-size:13px}
+  .tag{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:1px 10px;margin-right:6px;color:var(--ink);font-size:12px}
+  .controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  button{background:transparent;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer}
+  input[type=range]{flex:1;min-width:160px;accent-color:var(--exec)}
+  .now{font-variant-numeric:tabular-nums;white-space:nowrap}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:16px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  .kpi b{display:block;font-size:24px;font-variant-numeric:tabular-nums;line-height:1.25}
+  .kpi b.sm{font-size:15px;line-height:1.6}
+  .kpi b.ok{color:var(--ok);background:none} .kpi b.bad{color:var(--bad);background:none} .kpi b.warn{color:var(--warn);background:none}
+  .kpi span{color:var(--muted);font-size:13px}
+  .scroll{overflow-x:auto}
+  .gantt{min-width:760px}
+  .row{display:grid;grid-template-columns:210px 1fr;align-items:center;border-top:1px solid var(--line)}
+  .row.head{border-top:0;color:var(--muted);font-size:12px}
+  .name{padding:8px 8px 8px 0}
+  .name small{display:block;color:var(--muted);font-size:12px}
+  .crit{display:inline-block;margin-left:6px;font-size:10px;padding:0 6px;border-radius:999px;background:var(--bad);color:#fff;vertical-align:1px}
+  .track{position:relative;height:44px}
+  .head .track{height:24px}
+  .tick{position:absolute;top:0;bottom:0;border-left:1px dashed var(--line)}
+  .head .tick{border-left:0}
+  .head .tick span{position:absolute;top:4px;left:3px;font-variant-numeric:tabular-nums}
+  .seg{position:absolute;top:12px;height:20px}
+  .seg.trans{background:repeating-linear-gradient(90deg,var(--trans) 0 3px,transparent 3px 6px);height:6px;top:19px}
+  .seg.fila{background:var(--fila);border-radius:4px 0 0 4px}
+  .seg.exec{background:var(--exec);border-radius:0 4px 4px 0;min-width:3px}
+  .seg.exec.solo{border-radius:4px}
+  .seg.exec.run{background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.4) 0 4px,transparent 4px 8px)}
+  .meta{position:absolute;top:6px;bottom:6px;width:0;border-left:2px solid var(--meta);z-index:1}
+  .meta::after{content:"";position:absolute;top:-4px;left:-5px;border:4px solid transparent;border-top-color:var(--meta)}
+  .deadline{position:absolute;top:0;bottom:0;border-left:2px solid var(--bad);z-index:2}
+  .nowline{position:absolute;top:0;bottom:0;border-left:2px solid var(--ink);opacity:.5;z-index:3}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;color:var(--muted);font-size:13px;margin-top:12px}
+  .legend i{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+  table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+  th,td{text-align:right;padding:8px 8px;border-top:1px solid var(--line);white-space:nowrap}
+  th{color:var(--muted);font-weight:500;border-top:0;vertical-align:bottom}
+  th small{display:block;font-weight:400;font-size:11px}
+  th:first-child,td:first-child{text-align:left}
+  td small{display:block;color:var(--muted);font-size:11px}
+  .chip{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;color:#fff;margin-left:3px}
+  .chip.ok{background:var(--ok)} .chip.warn{background:var(--warn)} .chip.bad{background:var(--bad)} .chip.idle{background:var(--trans);color:var(--ink)}
+  .note{color:var(--muted);font-size:13px;margin:10px 0 0}
+  .note b{color:var(--ink);font-weight:600}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Prazos por etapa</h1>
+  <p class="sub">Exemplos fictícios com prazo de 20 dias. D = dia de abertura no órgão externo. Todas as durações estão em dias.</p>
+
+  <div class="card">
+    <div class="pick">
+      <label for="caso">Caso</label>
+      <select id="caso"></select>
+    </div>
+    <div class="info" id="info"></div>
+  </div>
+
+  <div class="card controls">
+    <button id="play">▶ Reproduzir</button>
+    <input id="slider" type="range" min="0" max="20" step="0.01" value="0">
+    <span class="now" id="nowLabel"></span>
+  </div>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="card">
+    <div class="scroll"><div class="gantt" id="gantt"></div></div>
+    <div class="legend">
+      <span><i style="background:var(--trans)"></i>Transbordo (entre sistemas)</span>
+      <span><i style="background:var(--fila)"></i>Fila na etapa</span>
+      <span><i style="background:var(--exec)"></i>Execução (listrado = em curso)</span>
+      <span>▼ Meta da etapa (a partir da chegada)</span>
+      <span><i style="background:var(--bad);width:3px"></i>Prazo total (D+20)</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="scroll"><table id="tbl"></table></div>
+    <p class="note"><b>Status entrada:</b> 1º selo = % do prazo total consumido na chegada. 2º selo = atraso herdado em relação ao plano (plano = soma das metas das etapas anteriores, sem transbordo): verde "no plano", amarelo "+x d".</p>
+    <p class="note"><b>Status saída:</b> 1º selo = % do prazo total consumido na saída. 2º selo = duração da etapa (fila + execução) contra a meta dela: verde "ok" (até 80% da meta), amarelo "no limite" (80% a 100%), vermelho "+x d" (estourou a meta).</p>
+    <p class="note">Em casos em paralelo, as somas de fila e transbordo (cards acima) são somas por etapa e podem superar o leadtime do caso. O selo "crítico" marca o caminho que define o fim do caso.</p>
+  </div>
+</div>
+
+<script>
+const PRAZO = 20;
+
+// Metas em dias. A meta cobre fila + execução, contada a partir da chegada do caso na etapa.
+const DEF = {
+  det:{nome:"Detecção",            sub:"abertura → captura",     meta:2},
+  est:{nome:"Estruturação",        sub:"digitalização e OCR",    meta:4},
+  cad:{nome:"Cadastro",            sub:"sistema de cadastro",    meta:0.05},
+  cla:{nome:"Classificação",       sub:"IA",                     meta:0.05},
+  trt:{nome:"Tratamento",          sub:"IA + analistas",         meta:5},
+  pro:{nome:"Coleta de provas",    sub:"sistema de documentos",  meta:4},
+  min:{nome:"Minuta da resposta",  sub:"IA generativa",          meta:3},
+  ana:{nome:"Análise de risco",    sub:"modelo de risco",        meta:2},
+  rev:{nome:"Revisão e aprovação", sub:"analistas",              meta:2},
+  res:{nome:"Resposta",            sub:"plataforma do órgão",    meta:3},
+};
+
+// S(id, dependências, chegada, início da execução, fim). null = ainda não aconteceu.
+const S = (id,deps,arrive,start,end) => ({id,deps,arrive,start,end});
+
+const CASOS = [
+  {id:"C-1001", titulo:"Tratado no prazo", tipo:"cascata", sit:"tratado",
+   desc:"Caso físico com 2 d de fila no tratamento. Detecção e tratamento estouram a meta, mas o caso fecha dentro do prazo.",
+   st:[S("det",[],0,0,3.0), S("est",["det"],3.0,3.5,6.5), S("cad",["est"],6.7,6.7,6.75), S("cla",["cad"],6.75,6.75,6.79), S("trt",["cla"],6.8,8.8,12.8), S("res",["trt"],13.3,13.3,14.3)]},
+  {id:"C-1002", titulo:"Tratado fora do prazo", tipo:"cascata", sit:"tratado",
+   desc:"Atrasos em todas as etapas longas e 4,5 d de fila no tratamento. O caso fecha depois do D+20.",
+   st:[S("det",[],0,0,4.5), S("est",["det"],4.5,5.5,10.0), S("cad",["est"],10.4,10.4,10.45), S("cla",["cad"],10.45,10.45,10.49), S("trt",["cla"],10.5,15.0,19.5), S("res",["trt"],20.5,20.5,23.2)]},
+  {id:"C-1003", titulo:"Em tratamento, fila longa", tipo:"cascata", sit:"em tratamento", hoje:16.4,
+   desc:"Caso eletrônico, rápido até a classificação, mas parado 6,5 d na fila do tratamento e ainda em execução. Resta pouco prazo para a resposta.",
+   st:[S("det",[],0,0,2.5), S("est",["det"],2.5,2.5,2.6), S("cad",["est"],2.8,2.8,2.85), S("cla",["cad"],2.85,2.85,2.89), S("trt",["cla"],2.9,9.4,null), S("res",["trt"],null,null,null)]},
+
+  {id:"C-2001", titulo:"Tratado no prazo", tipo:"paralelo", sit:"tratado",
+   desc:"Cadastro e classificação rodam juntos. Depois, provas, minuta e análise de risco correm em paralelo e se juntam na revisão.",
+   st:[S("det",[],0,0,1.5), S("est",["det"],1.5,1.5,4.0), S("cad",["est"],4.1,4.1,4.15), S("cla",["est"],4.1,4.1,4.14),
+       S("pro",["cad","cla"],4.3,4.8,7.8), S("min",["cad","cla"],4.3,4.3,6.8), S("ana",["cad","cla"],4.3,5.0,6.0),
+       S("rev",["pro","min","ana"],7.9,8.4,9.4), S("res",["rev"],9.6,9.6,10.4)]},
+  {id:"C-2002", titulo:"Tratado, gargalo em provas", tipo:"paralelo", sit:"tratado",
+   desc:"A coleta de provas leva 7,5 d e segura a revisão, enquanto minuta e análise terminam cedo e esperam. Fecha no prazo, mas com pouca folga.",
+   st:[S("det",[],0,0,2.0), S("est",["det"],2.0,3.0,7.0), S("cad",["est"],7.2,7.2,7.25), S("cla",["est"],7.2,7.2,7.24),
+       S("pro",["cad","cla"],7.4,10.4,14.9), S("min",["cad","cla"],7.4,7.4,9.9), S("ana",["cad","cla"],7.4,7.9,9.4),
+       S("rev",["pro","min","ana"],15.1,15.1,16.6), S("res",["rev"],17.0,17.0,18.5)]},
+  {id:"C-2003", titulo:"Em tratamento, provas atrasadas", tipo:"paralelo", sit:"em tratamento", hoje:9.3,
+   desc:"Minuta e análise de risco já terminaram. A coleta de provas segue em curso acima da meta e a revisão ainda não pôde começar.",
+   st:[S("det",[],0,0,1.8), S("est",["det"],1.8,1.8,4.2), S("cad",["est"],4.3,4.3,4.35), S("cla",["est"],4.3,4.3,4.34),
+       S("pro",["cad","cla"],4.5,6.0,null), S("min",["cad","cla"],4.5,4.5,7.2), S("ana",["cad","cla"],4.5,4.5,5.6),
+       S("rev",["pro","min","ana"],null,null,null), S("res",["rev"],null,null,null)]},
+];
+
+// ---------- preparo dos dados ----------
+CASOS.forEach(c=>{
+  const by={};
+  c.st.forEach(s=>{ Object.assign(s, DEF[s.id]); by[s.id]=s; });
+  c.by = by;
+  c.st.forEach(s=>{
+    const d = s.deps.map(x=>by[x]);
+    s.depEnd  = d.length ? Math.max(...d.map(x=>x.end ?? Infinity)) : 0;   // fim da última dependência
+    s.pArrive = d.length ? Math.max(...d.map(x=>x.pEnd)) : 0;               // chegada planejada
+    s.pEnd    = s.pArrive + s.meta;                                          // saída planejada
+  });
+  const fim = by.res.end;
+  c.fim = fim;
+  c.M = c.sit==="tratado" ? fim : c.hoje;
+  c.crit = new Set();
+  if(fim!=null){
+    let n = by.res;
+    while(n){ c.crit.add(n.id); const d = n.deps.map(x=>by[x]); n = d.length ? d.reduce((a,b)=>(b.end>a.end?b:a)) : null; }
+  }
+});
+
+// ---------- utilidades ----------
+const f2  = d => d.toFixed(2).replace(".",",");
+const fmt = d => f2(d)+" d";
+const dd  = d => "D+"+f2(d);
+const cor = p => p<50 ? "ok" : p<80 ? "warn" : "bad";
+const ov  = (a,b,now) => Math.max(0, Math.min(b,now) - Math.min(a,now));
+const chip = (cls,txt,title) => `<span class="chip ${cls}"${title?` title="${title}"`:""}>${txt}</span>`;
+
+let C, A, now;
+const pct = d => d/A*100;
+
+function maxPar(c,now){
+  const ev=[];
+  c.st.forEach(s=>{
+    if(s.arrive==null || s.arrive>=now) return;
+    const e = Math.min(s.end ?? Infinity, now);
+    if(e<=s.arrive) return;
+    ev.push([s.arrive,1],[e,-1]);
+  });
+  ev.sort((x,y)=>x[0]-y[0] || x[1]-y[1]);
+  let cur=0,mx=0; ev.forEach(([,v])=>{cur+=v; mx=Math.max(mx,cur);});
+  return mx;
+}
+
+// ---------- construção ----------
+function build(){
+  const g = document.getElementById("gantt");
+  const ticks = (lbl) => { let h=""; for(let d=0; d<=A; d+=2) h += `<div class="tick" style="left:${pct(d)}%">${lbl?`<span>D+${d}</span>`:""}</div>`; return h; };
+  let h = `<div class="row head"><div class="name">Etapa</div><div class="track">${ticks(true)}</div></div>`;
+  C.st.forEach((s,i)=>{
+    const crit = C.tipo==="paralelo" && C.fim!=null && C.crit.has(s.id) ? '<span class="crit">crítico</span>' : "";
+    h += `<div class="row"><div class="name">${s.nome}${crit}<small>${s.sub}</small></div><div class="track">${ticks(false)}
+      <div class="seg trans" id="a${i}"></div><div class="seg fila" id="b${i}"></div><div class="seg exec" id="c${i}"></div>
+      <div class="meta" id="m${i}"></div>
+      <div class="deadline" style="left:${pct(PRAZO)}%;margin-left:-2px"></div><div class="nowline" id="n${i}"></div>
+    </div></div>`;
+  });
+  g.innerHTML = h;
+}
+
+function seg(id, from, to, now){
+  const el = document.getElementById(id);
+  const a = Math.min(from, now), b = Math.min(to, now);
+  if(!(b>a)){ el.style.display="none"; return false; }
+  el.style.display="block"; el.style.left = pct(from)+"%"; el.style.width = pct(b-a)+"%";
+  return true;
+}
+
+// ---------- renderização ----------
+function render(){
+  const c = C;
+  c.st.forEach((s,i)=>{
+    const has = s.arrive!=null;
+    if(has){
+      seg(`a${i}`, s.depEnd, s.arrive, now);
+      seg(`b${i}`, s.arrive, s.start ?? Infinity, now);
+      const ex = s.start!=null ? seg(`c${i}`, s.start, s.end ?? Infinity, now) : (document.getElementById(`c${i}`).style.display="none", false);
+      const ce = document.getElementById(`c${i}`);
+      ce.classList.toggle("solo", s.start===s.arrive);
+      ce.classList.toggle("run", ex && (s.end==null || now<s.end));
+    } else {
+      ["a","b","c"].forEach(p=>document.getElementById(`${p}${i}`).style.display="none");
+    }
+    const m = document.getElementById(`m${i}`);
+    if(has && now>=s.arrive){ m.style.display="block"; m.style.left = pct(s.arrive+s.meta)+"%"; } else m.style.display="none";
+    document.getElementById(`n${i}`).style.left = pct(now)+"%";
+  });
+
+  const fechado = c.fim!=null && now>=c.fim;
+  document.getElementById("nowLabel").textContent = `${dd(now)} / D+${PRAZO}`;
+
+  // cards
+  const age = fechado ? c.fim : now;
+  const consumido = age/PRAZO*100;
+  const fila = c.st.reduce((t,s)=>t + (s.arrive!=null ? ov(s.arrive, s.start ?? Infinity, now) : 0), 0);
+  const trb  = c.st.reduce((t,s)=>t + (s.arrive!=null ? ov(s.depEnd, s.arrive, now) : 0), 0);
+  const ativas = c.st.filter(s=>s.arrive!=null && now>=s.arrive && (s.end==null || now<s.end)).map(s=>s.nome);
+  const saldo = PRAZO - age;
+  const K = [
+    [fmt(age), fechado ? "Leadtime do caso" : "Idade do caso", ""],
+    [Math.round(consumido)+"%", "Prazo consumido", cor(consumido)],
+    [fmt(Math.abs(saldo)), saldo>=0 ? (fechado ? "Folga no prazo" : "Prazo restante") : (fechado ? "Atraso no prazo" : "Prazo estourado"), saldo>=0 ? "ok" : "bad"],
+    [fmt(fila), "Fila (soma das etapas)", ""],
+    [fmt(trb), "Transbordo (soma)", ""],
+    [String(maxPar(c,now)), "Paralelismo máximo", ""],
+    [fechado ? "Concluído" : (ativas.length ? ativas.join(", ") : "Em trânsito"), "Etapas ativas agora", "sm"],
+  ];
+  document.getElementById("kpis").innerHTML = K.map(k=>`<div class="kpi"><b class="${k[2]}${k[2]!=="sm" && k[0].length>14?" sm":""}">${k[0]}</b><span>${k[1]}</span></div>`).join("");
+
+  // tabela
+  let t = `<tr><th>Etapa</th><th>Início</th><th>Fim</th><th>Meta</th>
+    <th>Status entrada<small>% prazo · vs plano</small></th>
+    <th>Status saída<small>% prazo · vs meta</small></th>
+    <th>Fila</th><th>Transbordo</th><th>Leadtime</th></tr>`;
+  c.st.forEach(s=>{
+    const arrived = s.arrive!=null && now>=s.arrive;
+    const ended   = s.end!=null && now>=s.end;
+    let ent = chip("idle","—"), sai = chip("idle","—");
+    if(arrived){
+      const p = s.arrive/PRAZO*100, atraso = s.arrive - s.pArrive;
+      ent = chip(cor(p), Math.round(p)+"%", "Prazo total consumido na chegada")
+          + (atraso<=0.005 ? chip("ok","no plano","Chegou dentro do planejado")
+                           : chip("warn","+"+fmt(atraso),"Atraso herdado das etapas anteriores"));
+    }
+    if(ended){
+      const p = s.end/PRAZO*100, dur = s.end - s.arrive, r = dur/s.meta;
+      sai = chip(cor(p), Math.round(p)+"%", "Prazo total consumido na saída")
+          + (r>1+1e-9 ? chip("bad","+"+fmt(dur-s.meta),`Duração ${fmt(dur)} para meta de ${fmt(s.meta)}`)
+             : r>=0.8 ? chip("warn","no limite",`Duração ${fmt(dur)} para meta de ${fmt(s.meta)}`)
+             : chip("ok","ok",`Duração ${fmt(dur)} para meta de ${fmt(s.meta)}`));
+    } else if(arrived){
+      const el = now - s.arrive, r = el/s.meta;
+      sai = chip(r>1?"bad":r>=0.8?"warn":"ok", `em curso ${f2(el)} / ${f2(s.meta)} d`, "Tempo na etapa até agora contra a meta");
+    }
+    t += `<tr><td>${s.nome}<small>${s.sub}</small></td>
+      <td>${arrived?dd(s.arrive):"—"}</td>
+      <td>${ended?dd(s.end):"—"}</td>
+      <td>${fmt(s.meta)}</td>
+      <td>${ent}</td><td>${sai}</td>
+      <td>${arrived?fmt(ov(s.arrive, s.start ?? Infinity, now)):"—"}</td>
+      <td>${arrived?fmt(ov(s.depEnd, s.arrive, now)):"—"}</td>
+      <td>${ended?fmt(s.end-s.arrive):"—"}</td></tr>`;
+  });
+  document.getElementById("tbl").innerHTML = t;
+}
+
+// ---------- seleção do caso ----------
+const sel = document.getElementById("caso"), slider = document.getElementById("slider");
+[["Em cascata","cascata"],["Em paralelo","paralelo"]].forEach(([lab,tp])=>{
+  const g = document.createElement("optgroup"); g.label = lab;
+  CASOS.filter(c=>c.tipo===tp).forEach(c=>{
+    const o = document.createElement("option"); o.value = c.id; o.textContent = `${c.id} · ${c.titulo}`; g.appendChild(o);
+  });
+  sel.appendChild(g);
+});
+
+function load(id){
+  stop();
+  C = CASOS.find(c=>c.id===id);
+  A = Math.ceil(Math.max(PRAZO, C.M)/2)*2;
+  now = C.M;
+  slider.max = C.M; slider.value = now;
+  document.getElementById("info").innerHTML =
+    `<span class="tag">${C.tipo==="cascata"?"Cascata":"Paralelo"}</span><span class="tag">${C.sit==="tratado"?"Já tratado":"Em tratamento"}</span>${C.desc}`;
+  build(); render();
+}
+sel.addEventListener("change", ()=>load(sel.value));
+slider.addEventListener("input", ()=>{ now = +slider.value; render(); });
+
+let timer=null; const btn = document.getElementById("play");
+function stop(){ if(timer){ clearInterval(timer); timer=null; } btn.textContent="▶ Reproduzir"; }
+btn.onclick = ()=>{
+  if(timer){ stop(); return; }
+  if(now >= C.M) now = 0;
+  btn.textContent = "❚❚ Pausar";
+  const step = C.M/150;
+  timer = setInterval(()=>{
+    now = Math.min(now+step, C.M); slider.value = now; render();
+    if(now >= C.M) stop();
+  }, 40);
+};
+
+load(CASOS[0].id);
+</script>
+</body>
+</html>
