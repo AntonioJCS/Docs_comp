@@ -1,0 +1,256 @@
+{
+  "handoff": {
+    "objetivo": "Contexto mínimo para uma LLM trabalhar com este modelo. Leia antes das demais seções.",
+    "resumo": "Protocolos transitam entre filas de tratamento. tb_log_fila guarda os eventos, tb_dominio_fila diz o que cada fila significava em cada data e tb_protocolo traz o estado atual de cada protocolo.",
+    "protocolo": [
+      "A situação é do protocolo, nunca da fila.",
+      "Pode passar por N filas, em caminho não linear, e voltar a filas por onde já passou.",
+      "Cada ida a uma fila é uma passagem distinta. O tempo total da fila é a soma de todas elas (ex.: P-1003 faz 201 > 202 > 201).",
+      "Pode ser reaberto: situação finalizadora não garante fim definitivo. A reabertura mantém o mesmo id_protocolo e é inferida por nr_reabertura (R6). Conta como nova entrada na fila, mas não como nova entrada do protocolo (R12).",
+      "Duplicado, cancelado e fora de escopo também são finalizações (fl_finalizadora = 'S'), do tipo SEM_CADASTRO."
+    ],
+    "fila": [
+      "Escopo, finalidade e responsável não são fixos: mudam ao longo do tempo, por motivos diversos. Sempre interprete a fila pela vigência na data do log.",
+      "nm_fila é nome sistêmico e pode não refletir o escopo vigente. Use ds_finalidade.",
+      "Cada vigência tem um único responsável.",
+      "Não há sobreposição de vigências da mesma fila. Cadastros excluídos (dt_exclusao preenchida) são sempre desconsiderados.",
+      "A troca de vigência não gera log. O responsável pode mudar enquanto o protocolo está na fila (ex.: P-1002)."
+    ],
+    "log_e_tempo": [
+      "Um log nasce de dois gatilhos: saída de uma fila (transferência) ou mudança da situação do protocolo.",
+      "dt_log é sempre um fim, nunca a entrada na fila. Na transferência de A para B, o log grava A; B só aparece quando registrar seu próprio evento.",
+      "Cada log tem dat_start (dt_log do log anterior) e dat_end (seu próprio dt_log). O lead time pertence à própria linha. No primeiro log, o lead time é 0 e não entra em médias.",
+      "Na reabertura, o tempo entre a finalização e o primeiro log reaberto conta no lead time desse log.",
+      "Só existe lead time. Não derive tempo de espera, transbordo ou atividade.",
+      "Responde pelo lead time quem finalizou: o responsável pela fila do log na vigência de dt_log.",
+      "Os dados são D-1, atualizados diariamente às 5h."
+    ],
+    "naturezas_de_fila": {
+      "observacao": "Apenas contexto. Qualquer fila pode assumir qualquer natureza, conforme a vigência. Não crie coluna nem classificação para isso; analise por movimentações e situações finalizadoras.",
+      "recepcao": "Triagem inicial. Distribui para as filas que executam as atividades.",
+      "tratamento": "Classificação, enriquecimento, captura de dados ou documentos e demais atividades.",
+      "validacao_e_cadastro": "Valida se os dados necessários foram coletados e cadastra o protocolo no sistema que trata aquela categoria."
+    },
+    "cuidados": [
+      "Estoque por protocolo e estoque por fila são contas diferentes (R11 a R15). Ambos contam quem esteve no estoque em algum momento do dia, e as filas não devem ser somadas entre si. Não calcule a fila atual: o modelo só informa a última registrada.",
+      "Leia premissas antes de calcular entradas ou estoque e informe a P2 junto do resultado.",
+      "Use consulta_referencia para análises por evento e consulta_estado_protocolo para o estado atual.",
+      "Calcule as colunas derivadas sobre o histórico completo do protocolo. Filtre datas ou filas só depois.",
+      "ds_observacao é só informativa. Não a use em análises.",
+      "Não decida sozinho o que está em pontos_em_aberto. Pergunte ao usuário.",
+      "Os valores em dados_exemplo, inclusive os nomes de fila, são fictícios. Não derive regras deles."
+    ]
+  },
+  "modelo": {
+    "nome": "modelo_log_filas_tratamento",
+    "versao": "1.8",
+    "descricao": "Modelo para rastrear a movimentação de protocolos entre filas de tratamento. O escopo e o responsável de uma fila mudam ao longo do tempo; por isso, o significado de uma fila depende da data do log.",
+    "dialeto_sql": "Athena (Trino)",
+    "tabela_central": "tb_log_fila",
+    "observacao_dados": "Todos os registros em dados_exemplo são fictícios.",
+    "atualizacao": "tb_log_fila e tb_protocolo são atualizadas diariamente às 5h. Os dados vão até D-1."
+  },
+  "tabelas": [
+    {
+      "nome": "tb_log_fila",
+      "tipo": "fato",
+      "descricao": "Log de eventos dos protocolos. Um registro é gerado quando o protocolo sai de uma fila (transferência) ou quando a situação do protocolo muda.",
+      "granularidade": "Uma linha por evento: saída de uma fila, alteração da situação do protocolo ou ambas no mesmo momento. O primeiro log é a saída da primeira fila; a entrada nela não é registrada.",
+      "chave_primaria": ["id_log"],
+      "colunas": [
+        {"nome": "id_log", "tipo": "bigint", "nulo": false, "descricao": "Identificador único e sequencial do log. Desempata logs com o mesmo dt_log."},
+        {"nome": "id_protocolo", "tipo": "string", "nulo": false, "descricao": "Identificador do protocolo. Repete-se a cada log."},
+        {"nome": "dt_log", "tipo": "timestamp", "nulo": false, "descricao": "Data e hora do evento: saída do protocolo da fila deste log (transferência) ou mudança da situação do protocolo. Nunca é a entrada na fila."},
+        {"nome": "id_fase", "tipo": "int", "nulo": false, "descricao": "Identificador da fase do processo."},
+        {"nome": "id_fila", "tipo": "int", "nulo": false, "descricao": "Identificador da fila que finalizou o trabalho registrado neste log (fila de origem, não a de destino). O lead time da linha é dela."},
+        {"nome": "id_situacao", "tipo": "int", "nulo": false, "descricao": "Identificador da situação do protocolo após o evento. É situação do protocolo, não da fila."}
+      ],
+      "colunas_derivadas": [
+        {"nome": "dat_start", "tipo": "timestamp", "nulo": false, "regra": "R7", "descricao": "Início do intervalo, inferido: dt_log do log imediatamente anterior do mesmo protocolo. No primeiro log, é o próprio dt_log, pois não há registro da entrada."},
+        {"nome": "dat_end", "tipo": "timestamp", "nulo": false, "regra": "R7", "descricao": "Fim do intervalo: o próprio dt_log."},
+        {"nome": "nr_leadtime_segundos", "tipo": "bigint", "nulo": false, "regra": "R8", "descricao": "Lead time da própria linha (dat_end - dat_start), em segundos corridos. Pertence à fila e ao responsável deste log. É 0 no primeiro log."},
+        {"nome": "nr_reabertura", "tipo": "bigint", "nulo": false, "regra": "R6", "descricao": "Índice de reabertura do protocolo. 0 no ciclo original; 1 em todos os logs da primeira reabertura; 2 nos da segunda; e assim por diante. Não é armazenado na origem."}
+      ]
+    },
+    {
+      "nome": "tb_dominio_fila",
+      "tipo": "dominio_com_vigencia",
+      "descricao": "Domínio e metadados das filas. Informa finalidade, responsável e tipo de operação da fila em cada período.",
+      "granularidade": "Uma linha por fase, fila e período de vigência cadastrado, incluindo cadastros excluídos.",
+      "chave_primaria": ["sk_fila_vigencia"],
+      "colunas": [
+        {"nome": "sk_fila_vigencia", "tipo": "bigint", "nulo": false, "descricao": "Chave substituta da vigência da fila."},
+        {"nome": "id_fase", "tipo": "int", "nulo": false, "descricao": "Identificador da fase do processo."},
+        {"nome": "id_fila", "tipo": "int", "nulo": false, "descricao": "Identificador da fila. Repete-se a cada vigência."},
+        {"nome": "nm_fila", "tipo": "string", "nulo": false, "descricao": "Nome sistêmico da fila."},
+        {"nome": "ds_finalidade", "tipo": "string", "nulo": false, "descricao": "Finalidade ou escopo da fila no período."},
+        {"nome": "nm_periodo_vigencia", "tipo": "string", "nulo": false, "descricao": "Nome do período de vigência, por exemplo 2026-S1."},
+        {"nome": "dt_inicio_vigencia", "tipo": "date", "nulo": false, "descricao": "Primeiro dia da vigência, inclusive."},
+        {"nome": "dt_fim_vigencia", "tipo": "date", "nulo": true, "descricao": "Último dia da vigência, inclusive. Nulo indica vigência em aberto."},
+        {"nome": "dt_exclusao", "tipo": "date", "nulo": true, "descricao": "Data em que o cadastro foi invalidado. Não equivale a fim de vigência. Nulo indica cadastro válido."},
+        {"nome": "id_responsavel", "tipo": "string", "nulo": false, "descricao": "Identificador único do responsável pela fila no período."},
+        {"nome": "tp_responsavel", "tipo": "string", "nulo": false, "descricao": "Tipo do responsável.", "valores_permitidos": ["INTERNA", "BPO", "FORNECEDOR"]},
+        {"nome": "nm_entidade", "tipo": "string", "nulo": false, "descricao": "Nome da empresa do responsável: a própria empresa, se equipe interna; ou o nome do BPO ou fornecedor."},
+        {"nome": "tp_operacao", "tipo": "string", "nulo": false, "descricao": "Forma de operação da fila: automação, analista ou ambos.", "valores_permitidos": ["AUTOMACAO", "MANUAL", "HIBRIDA"]},
+        {"nome": "ds_observacao", "tipo": "string", "nulo": true, "descricao": "Texto livre com referência histórica ou motivador da vigência. Apenas informativo, sem uso analítico."}
+      ]
+    },
+    {
+      "nome": "tb_dominio_situacao",
+      "tipo": "dominio",
+      "descricao": "Domínio das situações do protocolo.",
+      "granularidade": "Uma linha por situação.",
+      "chave_primaria": ["id_situacao"],
+      "colunas": [
+        {"nome": "id_situacao", "tipo": "int", "nulo": false, "descricao": "Identificador único da situação."},
+        {"nome": "ds_situacao", "tipo": "string", "nulo": false, "descricao": "Descrição da situação."},
+        {"nome": "fl_finalizadora", "tipo": "string", "nulo": false, "descricao": "Indica se a situação finaliza o tratamento do protocolo.", "valores_permitidos": ["S", "N"]},
+        {"nome": "tp_finalizacao", "tipo": "string", "nulo": true, "descricao": "Tipo de finalização. COM_CADASTRO: finalização completa, com cadastro do protocolo. SEM_CADASTRO: finalizado sem cadastro, por qualquer motivo. Nulo se a situação não é finalizadora.", "valores_permitidos": ["COM_CADASTRO", "SEM_CADASTRO"]}
+      ]
+    },
+    {
+      "nome": "tb_protocolo",
+      "tipo": "estado_atual",
+      "descricao": "Situação atual, última fila registrada e informações complementares de cada protocolo.",
+      "granularidade": "Uma linha por protocolo.",
+      "chave_primaria": ["id_protocolo"],
+      "colunas": [
+        {"nome": "id_protocolo", "tipo": "string", "nulo": false, "origem": "log", "descricao": "Identificador único do protocolo."},
+        {"nome": "ds_categoria", "tipo": "string", "nulo": true, "origem": "complementar", "descricao": "Categoria do protocolo."},
+        {"nome": "nm_sistema_destino", "tipo": "string", "nulo": true, "origem": "complementar", "descricao": "Sistema para o qual o protocolo foi enviado para tratamento. Nulo enquanto não houver envio."},
+        {"nome": "dt_recebimento", "tipo": "timestamp", "nulo": false, "origem": "log", "descricao": "dt_log do primeiro log, usado como recebimento sistêmico. Como o log registra saídas, é a saída da primeira fila, não a entrada."},
+        {"nome": "dt_ultimo_log", "tipo": "timestamp", "nulo": false, "origem": "log", "descricao": "dt_log do último log."},
+        {"nome": "id_ultima_fase", "tipo": "int", "nulo": false, "origem": "log", "descricao": "Fase do último log. Não é necessariamente a fase atual."},
+        {"nome": "id_ultima_fila", "tipo": "int", "nulo": false, "origem": "log", "descricao": "Fila do último log. Não é necessariamente a fila atual: após uma transferência, a fila que recebeu só aparece quando registrar seu primeiro evento."},
+        {"nome": "id_situacao_atual", "tipo": "int", "nulo": false, "origem": "log", "descricao": "Situação do último log."},
+        {"nome": "id_ultimo_responsavel", "tipo": "string", "nulo": true, "origem": "log", "descricao": "Responsável pela última fila na vigência de dt_ultimo_log. Não é necessariamente o responsável atual."},
+        {"nome": "dt_finalizacao", "tipo": "timestamp", "nulo": true, "origem": "log", "descricao": "dt_log da situação finalizadora atual (fl_finalizadora = 'S'), com ou sem cadastro. O tipo está em tp_finalizacao, de tb_dominio_situacao. Nulo se o protocolo está em aberto ou foi reaberto."},
+        {"nome": "qt_reaberturas", "tipo": "bigint", "nulo": false, "origem": "log", "descricao": "Quantidade de reaberturas do protocolo."}
+      ]
+    }
+  ],
+  "relacionamentos": [
+    {
+      "nome": "log_para_fila",
+      "tabela_origem": "tb_log_fila",
+      "tabela_destino": "tb_dominio_fila",
+      "cardinalidade": "N:1",
+      "tipo": "temporal",
+      "colunas": [
+        {"origem": "id_fase", "destino": "id_fase"},
+        {"origem": "id_fila", "destino": "id_fila"}
+      ],
+      "condicao_sql": "f.id_fase = l.id_fase AND f.id_fila = l.id_fila AND f.dt_exclusao IS NULL AND CAST(l.dt_log AS date) BETWEEN f.dt_inicio_vigencia AND COALESCE(f.dt_fim_vigencia, DATE '9999-12-31')",
+      "descricao": "Vigência válida da fila na data do log. Define também o responsável pelo lead time da linha (R9). Ligar só por id_fase e id_fila duplica linhas."
+    },
+    {
+      "nome": "log_para_situacao",
+      "tabela_origem": "tb_log_fila",
+      "tabela_destino": "tb_dominio_situacao",
+      "cardinalidade": "N:1",
+      "tipo": "simples",
+      "colunas": [
+        {"origem": "id_situacao", "destino": "id_situacao"}
+      ],
+      "condicao_sql": "s.id_situacao = l.id_situacao",
+      "descricao": "Cada log tem exatamente uma situação."
+    },
+    {
+      "nome": "log_para_protocolo",
+      "tabela_origem": "tb_log_fila",
+      "tabela_destino": "tb_protocolo",
+      "cardinalidade": "N:1",
+      "tipo": "simples",
+      "colunas": [
+        {"origem": "id_protocolo", "destino": "id_protocolo"}
+      ],
+      "condicao_sql": "p.id_protocolo = l.id_protocolo",
+      "descricao": "Cada protocolo tem um ou mais logs."
+    },
+    {
+      "nome": "protocolo_para_situacao",
+      "tabela_origem": "tb_protocolo",
+      "tabela_destino": "tb_dominio_situacao",
+      "cardinalidade": "N:1",
+      "tipo": "simples",
+      "colunas": [
+        {"origem": "id_situacao_atual", "destino": "id_situacao"}
+      ],
+      "condicao_sql": "s.id_situacao = p.id_situacao_atual",
+      "descricao": "Situação atual do protocolo."
+    }
+  ],
+  "regras": [
+    {"id": "R1", "tipo": "qualidade", "descricao": "Não pode haver vigências válidas (dt_exclusao nula) sobrepostas para o mesmo id_fase e id_fila."},
+    {"id": "R2", "tipo": "qualidade", "descricao": "Todo log deve encontrar uma vigência válida. Log sem correspondência indica fila não mapeada."},
+    {"id": "R3", "tipo": "qualidade", "descricao": "tp_finalizacao é preenchido se, e somente se, fl_finalizadora = 'S'."},
+    {"id": "R4", "tipo": "derivacao", "descricao": "A fila anterior não é armazenada. Ela é obtida do log anterior do mesmo protocolo.", "sql": "LAG(id_fase) OVER (PARTITION BY id_protocolo ORDER BY dt_log, id_log), LAG(id_fila) OVER (PARTITION BY id_protocolo ORDER BY dt_log, id_log)"},
+    {"id": "R5", "tipo": "derivacao", "descricao": "Há movimentação entre filas quando id_fase ou id_fila difere do log anterior do protocolo. A transferência ocorreu no dt_log do log anterior, quando aquela fila terminou seu trabalho. Se ambos são iguais, mudou só a situação do protocolo."},
+    {"id": "R6", "tipo": "derivacao", "descricao": "Há reabertura quando um log não finalizador vem logo após um log finalizador do mesmo protocolo. nr_reabertura acumula essas ocorrências; o log que finaliza um ciclo reaberto mantém o índice desse ciclo. Dois logs finalizadores seguidos não caracterizam reabertura.", "sql": "SUM(CASE WHEN fl_finalizadora = 'N' AND fl_finalizadora_anterior = 'S' THEN 1 ELSE 0 END) OVER (PARTITION BY id_protocolo ORDER BY dt_log, id_log ROWS UNBOUNDED PRECEDING), em que fl_finalizadora_anterior = LAG(fl_finalizadora) OVER (PARTITION BY id_protocolo ORDER BY dt_log, id_log)", "exemplo": {"fl_finalizadora": ["N", "N", "S", "N", "S", "N"], "nr_reabertura": [0, 0, 0, 1, 1, 2]}},
+    {"id": "R7", "tipo": "derivacao", "descricao": "Cada log tem seu próprio intervalo: dat_start é o dt_log do log imediatamente anterior do protocolo e dat_end é o dt_log do próprio log. No primeiro log, entrada e saída são tratadas como instantâneas: dat_start = dat_end. Na reabertura vale o mesmo: o primeiro log reaberto começa na finalização anterior, e o tempo entre as duas conta no lead time dele.", "sql": "COALESCE(LAG(dt_log) OVER (PARTITION BY id_protocolo ORDER BY dt_log, id_log), dt_log) AS dat_start, dt_log AS dat_end", "exemplo": {"dt_log": ["12:00", "15:00", "16:00", "20:00"], "dat_start": ["12:00", "12:00", "15:00", "16:00"], "dat_end": ["12:00", "15:00", "16:00", "20:00"], "leadtime_horas": [0, 3, 1, 4]}, "exemplo_reabertura": {"dt_log": ["10/10 15:00", "14/10 15:00", "14/10 16:00"], "dat_start": ["10/10 12:00", "10/10 15:00", "14/10 15:00"], "dat_end": ["10/10 15:00", "14/10 15:00", "14/10 16:00"], "fl_finalizadora": ["S", "N", "S"], "leadtime_horas": [3, 96, 1]}},
+    {"id": "R8", "tipo": "derivacao", "descricao": "O lead time pertence à própria linha do log. O tempo total de uma fila em um protocolo é a soma dos lead times de todas as linhas dela, incluindo retornos e reaberturas. É tempo corrido: o modelo não separa espera, transbordo ou atividade, nem guarda calendário de expediente. Linhas com lead time 0 não entram em médias nem em outras estatísticas de lead time.", "sql": "date_diff('second', dat_start, dat_end)", "sql_total_por_fila": "SUM(nr_leadtime_segundos) com GROUP BY id_protocolo, id_fase, id_fila", "sql_media": "AVG(NULLIF(nr_leadtime_segundos, 0))"},
+    {"id": "R9", "tipo": "negocio", "descricao": "O responsável pelo lead time é o finalizador: o responsável pela fila do log na vigência de dt_log. Se a vigência muda durante o intervalo, todo o lead time fica com quem finalizou. Exemplo: no P-1002, o intervalo final é de R03, não de R02."},
+    {"id": "R10", "tipo": "derivacao", "descricao": "As colunas de tb_protocolo com origem 'log' são calculadas por consulta_estado_protocolo. As de origem 'complementar' vêm de fora do log."},
+    {"id": "R11", "tipo": "negocio", "descricao": "Existem dois estoques distintos, por protocolo (R12) e por fila (R13). O log só grava a fila de origem; por isso, não dá para saber em que fila está agora um protocolo em aberto. Esse protocolo conta no estoque por protocolo e fica sem fila identificada até o próximo log. Não use id_ultima_fila como fila atual."},
+    {"id": "R12", "tipo": "negocio", "descricao": "Estoque por protocolo: a unidade é o próprio protocolo, com uma única entrada e no máximo uma saída. A entrada é o primeiro log (menor dt_log). A saída é a última finalização (maior dt_log com fl_finalizadora = 'S') e só existe se a situação atual é finalizadora. Sair de uma fila não é saída do protocolo. Reabertura não é nova entrada: ela anula a saída anterior até a nova finalização, e o protocolo conta como em estoque desde a entrada original, inclusive entre a finalização e a reabertura. Use consulta_estoque_protocolo.", "consequencia": "O histórico pode mudar ligeiramente: quando um protocolo é reaberto, sua saída é deslocada e os estoques e saídas de datas passadas são recalculados. Informe isso ao apresentar o indicador."},
+    {"id": "R13", "tipo": "negocio", "descricao": "Estoque por fila: cada passagem do protocolo pela fila tem entrada (dat_start do seu primeiro log) e saída (dat_end do seu último log), com ou sem situação finalizadora. Reabertura conta como nova entrada na fila; entre a finalização e a reabertura, o protocolo não está em nenhuma fila. No primeiro log do protocolo e no primeiro de cada reabertura, a entrada é o próprio dt_log. Datas recentes saem subestimadas, pois a passagem só aparece quando a fila registra um evento; o histórico se corrige nas cargas seguintes. Use consulta_estoque_fila.", "exemplo": {"cenario": "Sai da fila A na segunda às 10h e da fila B na quarta às 15h, sem finalizadora.", "fila_A": "Entrada e saída na segunda às 10h. No estoque de segunda. Lead time 0.", "fila_B": "Entrada na segunda às 10h e saída na quarta às 15h. No estoque de segunda, terça e quarta.", "protocolo": "Entrada na segunda às 10h, sem saída. Segue no estoque."}},
+    {"id": "R14", "tipo": "qualidade", "descricao": "Em qualquer data: estoque por protocolo = protocolos distintos presentes em alguma fila + protocolos em estoque sem fila identificada. Esse último grupo inclui o período entre a finalização e a reabertura. Não some os estoques das filas: um protocolo que passa por várias filas no mesmo dia conta uma vez em cada uma."},
+    {"id": "R15", "tipo": "negocio", "descricao": "O estoque de uma data, por protocolo e por fila, conta todo protocolo que esteve nele em algum momento do dia, inclusive quem entrou e saiu na mesma data. Quem sai na quarta às 15h conta na quarta e deixa de contar na quinta. Conte protocolos distintos, pois um protocolo pode voltar à mesma fila no mesmo dia.", "sql": "CAST(dt_entrada AS date) <= dt_ref AND (dt_saida IS NULL OR CAST(dt_saida AS date) >= dt_ref)", "sql_por_protocolo": "COUNT(DISTINCT id_protocolo) com GROUP BY dt_ref", "sql_por_fila": "COUNT(DISTINCT id_protocolo) com GROUP BY dt_ref, id_fase, id_fila", "conferencia": "No estoque por protocolo: estoque do dia = estoque do dia anterior - saídas do dia anterior + entradas do dia."}
+  ],
+  "premissas": [
+    {"id": "P1", "descricao": "Dados em D-1: a última data analisável é o dia anterior à carga das 5h."},
+    {"id": "P2", "descricao": "A primeira fila é rápida: sempre transfere ou finaliza o protocolo antes da carga D-1. Assim, todo protocolo recebido tem ao menos um log e toda entrada é contada.", "risco": "Pode nem sempre ser verdade. Um protocolo parado na primeira fila sem gerar log não existe para estes dados, e o estoque sai menor que o real. O risco é considerado pequeno e foi aceito pelo usuário. Informe essa premissa ao apresentar entradas ou estoque."}
+  ],
+  "pontos_em_aberto": [
+    "Adiado para a criação do indicador: usar a última finalização como saída do protocolo (regra atual; o histórico muda com reaberturas) ou a primeira (o histórico não muda, mas ignora o retrabalho).",
+    "Adiado pelo usuário: definir as demais informações complementares de tb_protocolo."
+  ],
+  "consulta_referencia": "WITH eventos AS (SELECT l.*, COALESCE(LAG(l.dt_log) OVER (PARTITION BY l.id_protocolo ORDER BY l.dt_log, l.id_log), l.dt_log) AS dat_start, l.dt_log AS dat_end, s.ds_situacao, s.fl_finalizadora, s.tp_finalizacao, LAG(s.fl_finalizadora) OVER (PARTITION BY l.id_protocolo ORDER BY l.dt_log, l.id_log) AS fl_finalizadora_anterior FROM tb_log_fila l LEFT JOIN tb_dominio_situacao s ON s.id_situacao = l.id_situacao), indexado AS (SELECT e.*, date_diff('second', dat_start, dat_end) AS nr_leadtime_segundos, SUM(CASE WHEN fl_finalizadora = 'N' AND fl_finalizadora_anterior = 'S' THEN 1 ELSE 0 END) OVER (PARTITION BY id_protocolo ORDER BY dt_log, id_log ROWS UNBOUNDED PRECEDING) AS nr_reabertura FROM eventos e) SELECT i.*, f.nm_fila, f.ds_finalidade, f.id_responsavel, f.tp_responsavel, f.nm_entidade, f.tp_operacao FROM indexado i LEFT JOIN tb_dominio_fila f ON f.id_fase = i.id_fase AND f.id_fila = i.id_fila AND f.dt_exclusao IS NULL AND CAST(i.dt_log AS date) BETWEEN f.dt_inicio_vigencia AND COALESCE(f.dt_fim_vigencia, DATE '9999-12-31')",
+  "consulta_estado_protocolo": "WITH marcado AS (SELECT l.*, s.fl_finalizadora, s.tp_finalizacao, LAG(s.fl_finalizadora) OVER (PARTITION BY l.id_protocolo ORDER BY l.dt_log, l.id_log) AS fl_finalizadora_anterior FROM tb_log_fila l LEFT JOIN tb_dominio_situacao s ON s.id_situacao = l.id_situacao), resumo AS (SELECT m.*, MIN(dt_log) OVER (PARTITION BY id_protocolo) AS dt_recebimento, SUM(CASE WHEN fl_finalizadora = 'N' AND fl_finalizadora_anterior = 'S' THEN 1 ELSE 0 END) OVER (PARTITION BY id_protocolo) AS qt_reaberturas, ROW_NUMBER() OVER (PARTITION BY id_protocolo ORDER BY dt_log DESC, id_log DESC) AS nr_ordem FROM marcado m) SELECT r.id_protocolo, r.dt_recebimento, r.dt_log AS dt_ultimo_log, r.id_fase AS id_ultima_fase, r.id_fila AS id_ultima_fila, r.id_situacao AS id_situacao_atual, f.id_responsavel AS id_ultimo_responsavel, CASE WHEN r.fl_finalizadora = 'S' THEN r.dt_log END AS dt_finalizacao, r.qt_reaberturas FROM resumo r LEFT JOIN tb_dominio_fila f ON f.id_fase = r.id_fase AND f.id_fila = r.id_fila AND f.dt_exclusao IS NULL AND CAST(r.dt_log AS date) BETWEEN f.dt_inicio_vigencia AND COALESCE(f.dt_fim_vigencia, DATE '9999-12-31') WHERE r.nr_ordem = 1",
+  "consulta_estoque_protocolo": "WITH ordenado AS (SELECT l.id_protocolo, l.dt_log, s.fl_finalizadora, MIN(l.dt_log) OVER (PARTITION BY l.id_protocolo) AS dt_entrada, ROW_NUMBER() OVER (PARTITION BY l.id_protocolo ORDER BY l.dt_log DESC, l.id_log DESC) AS nr_ordem FROM tb_log_fila l LEFT JOIN tb_dominio_situacao s ON s.id_situacao = l.id_situacao) SELECT id_protocolo, dt_entrada, CASE WHEN fl_finalizadora = 'S' THEN dt_log END AS dt_saida FROM ordenado WHERE nr_ordem = 1",
+  "consulta_estoque_fila": "WITH eventos AS (SELECT l.*, s.fl_finalizadora, LAG(s.fl_finalizadora) OVER (PARTITION BY l.id_protocolo ORDER BY l.dt_log, l.id_log) AS fl_finalizadora_anterior, LAG(l.dt_log) OVER (PARTITION BY l.id_protocolo ORDER BY l.dt_log, l.id_log) AS dt_log_anterior FROM tb_log_fila l LEFT JOIN tb_dominio_situacao s ON s.id_situacao = l.id_situacao), ciclos AS (SELECT e.*, SUM(CASE WHEN fl_finalizadora = 'N' AND fl_finalizadora_anterior = 'S' THEN 1 ELSE 0 END) OVER (PARTITION BY id_protocolo ORDER BY dt_log, id_log ROWS UNBOUNDED PRECEDING) AS nr_reabertura FROM eventos e), marcados AS (SELECT c.*, CASE WHEN dt_log_anterior IS NULL OR fl_finalizadora_anterior = 'S' THEN dt_log ELSE dt_log_anterior END AS dt_inicio, CASE WHEN LAG(id_fila) OVER (PARTITION BY id_protocolo, nr_reabertura ORDER BY dt_log, id_log) = id_fila AND LAG(id_fase) OVER (PARTITION BY id_protocolo, nr_reabertura ORDER BY dt_log, id_log) = id_fase THEN 0 ELSE 1 END AS fl_nova_passagem FROM ciclos c WHERE NOT (fl_finalizadora = 'S' AND COALESCE(fl_finalizadora_anterior, 'N') = 'S')), passagens AS (SELECT m.*, SUM(fl_nova_passagem) OVER (PARTITION BY id_protocolo ORDER BY dt_log, id_log ROWS UNBOUNDED PRECEDING) AS nr_passagem FROM marcados m) SELECT id_protocolo, nr_reabertura, nr_passagem, id_fase, id_fila, MIN(dt_inicio) AS dt_entrada, MAX(dt_log) AS dt_saida FROM passagens GROUP BY id_protocolo, nr_reabertura, nr_passagem, id_fase, id_fila",
+  "dados_exemplo": {
+    "tb_log_fila": [
+      {"id_log": 1, "id_protocolo": "P-1001", "dt_log": "2026-06-29 08:05:00", "id_fase": 10, "id_fila": 101, "id_situacao": 1},
+      {"id_log": 2, "id_protocolo": "P-1001", "dt_log": "2026-06-29 08:07:00", "id_fase": 20, "id_fila": 201, "id_situacao": 1},
+      {"id_log": 3, "id_protocolo": "P-1001", "dt_log": "2026-06-29 10:40:00", "id_fase": 20, "id_fila": 201, "id_situacao": 2},
+      {"id_log": 4, "id_protocolo": "P-1001", "dt_log": "2026-06-29 11:25:00", "id_fase": 20, "id_fila": 201, "id_situacao": 4},
+      {"id_log": 5, "id_protocolo": "P-1002", "dt_log": "2026-06-30 16:40:00", "id_fase": 10, "id_fila": 101, "id_situacao": 1},
+      {"id_log": 6, "id_protocolo": "P-1002", "dt_log": "2026-06-30 16:50:00", "id_fase": 20, "id_fila": 201, "id_situacao": 1},
+      {"id_log": 7, "id_protocolo": "P-1002", "dt_log": "2026-07-01 09:20:00", "id_fase": 20, "id_fila": 201, "id_situacao": 4},
+      {"id_log": 8, "id_protocolo": "P-1003", "dt_log": "2026-07-02 09:10:00", "id_fase": 10, "id_fila": 101, "id_situacao": 1},
+      {"id_log": 9, "id_protocolo": "P-1003", "dt_log": "2026-07-02 09:12:00", "id_fase": 20, "id_fila": 201, "id_situacao": 1},
+      {"id_log": 10, "id_protocolo": "P-1003", "dt_log": "2026-07-02 13:30:00", "id_fase": 20, "id_fila": 202, "id_situacao": 3},
+      {"id_log": 11, "id_protocolo": "P-1003", "dt_log": "2026-07-03 10:15:00", "id_fase": 20, "id_fila": 201, "id_situacao": 1},
+      {"id_log": 12, "id_protocolo": "P-1003", "dt_log": "2026-07-03 11:00:00", "id_fase": 20, "id_fila": 201, "id_situacao": 4},
+      {"id_log": 13, "id_protocolo": "P-1004", "dt_log": "2026-07-06 07:30:00", "id_fase": 10, "id_fila": 101, "id_situacao": 1},
+      {"id_log": 14, "id_protocolo": "P-1004", "dt_log": "2026-07-06 07:31:00", "id_fase": 20, "id_fila": 201, "id_situacao": 1},
+      {"id_log": 15, "id_protocolo": "P-1004", "dt_log": "2026-07-06 07:45:00", "id_fase": 20, "id_fila": 201, "id_situacao": 5},
+      {"id_log": 16, "id_protocolo": "P-1005", "dt_log": "2026-07-07 08:00:00", "id_fase": 10, "id_fila": 101, "id_situacao": 1},
+      {"id_log": 17, "id_protocolo": "P-1005", "dt_log": "2026-07-07 08:02:00", "id_fase": 20, "id_fila": 201, "id_situacao": 2}
+    ],
+    "tb_dominio_fila": [
+      {"sk_fila_vigencia": 1, "id_fase": 10, "id_fila": 101, "nm_fila": "FL_CAPTURA", "ds_finalidade": "Captura de protocolos", "nm_periodo_vigencia": "2026", "dt_inicio_vigencia": "2026-01-01", "dt_fim_vigencia": null, "dt_exclusao": null, "id_responsavel": "R01", "tp_responsavel": "INTERNA", "nm_entidade": "Itaú Unibanco", "tp_operacao": "AUTOMACAO", "ds_observacao": null},
+      {"sk_fila_vigencia": 2, "id_fase": 20, "id_fila": 201, "nm_fila": "FL_CADASTRO", "ds_finalidade": "Cadastro de todos os protocolos", "nm_periodo_vigencia": "2026-S1", "dt_inicio_vigencia": "2026-01-01", "dt_fim_vigencia": "2026-06-30", "dt_exclusao": null, "id_responsavel": "R02", "tp_responsavel": "BPO", "nm_entidade": "BPO Alfa", "tp_operacao": "MANUAL", "ds_observacao": null},
+      {"sk_fila_vigencia": 3, "id_fase": 20, "id_fila": 201, "nm_fila": "FL_CADASTRO", "ds_finalidade": "Cadastro e checagem de duplicidade", "nm_periodo_vigencia": "2026-S2", "dt_inicio_vigencia": "2026-07-01", "dt_fim_vigencia": null, "dt_exclusao": null, "id_responsavel": "R03", "tp_responsavel": "INTERNA", "nm_entidade": "Itaú Unibanco", "tp_operacao": "HIBRIDA", "ds_observacao": "Escopo ampliado com checagem de duplicidade."},
+      {"sk_fila_vigencia": 4, "id_fase": 20, "id_fila": 201, "nm_fila": "FL_CADASTRO", "ds_finalidade": "Cadastro de todos os protocolos", "nm_periodo_vigencia": "2026-S2", "dt_inicio_vigencia": "2026-07-01", "dt_fim_vigencia": null, "dt_exclusao": "2026-07-02", "id_responsavel": "R04", "tp_responsavel": "FORNECEDOR", "nm_entidade": "Fornecedor Beta", "tp_operacao": "MANUAL", "ds_observacao": null},
+      {"sk_fila_vigencia": 5, "id_fase": 20, "id_fila": 202, "nm_fila": "FL_PENDENCIA", "ds_finalidade": "Pendência de documentos", "nm_periodo_vigencia": "2026", "dt_inicio_vigencia": "2026-01-01", "dt_fim_vigencia": null, "dt_exclusao": null, "id_responsavel": "R04", "tp_responsavel": "FORNECEDOR", "nm_entidade": "Fornecedor Beta", "tp_operacao": "MANUAL", "ds_observacao": null}
+    ],
+    "tb_dominio_situacao": [
+      {"id_situacao": 1, "ds_situacao": "Aguardando tratamento", "fl_finalizadora": "N", "tp_finalizacao": null},
+      {"id_situacao": 2, "ds_situacao": "Em tratamento", "fl_finalizadora": "N", "tp_finalizacao": null},
+      {"id_situacao": 3, "ds_situacao": "Pendente de documento", "fl_finalizadora": "N", "tp_finalizacao": null},
+      {"id_situacao": 4, "ds_situacao": "Cadastrado", "fl_finalizadora": "S", "tp_finalizacao": "COM_CADASTRO"},
+      {"id_situacao": 5, "ds_situacao": "Duplicado", "fl_finalizadora": "S", "tp_finalizacao": "SEM_CADASTRO"},
+      {"id_situacao": 6, "ds_situacao": "Cancelado", "fl_finalizadora": "S", "tp_finalizacao": "SEM_CADASTRO"},
+      {"id_situacao": 7, "ds_situacao": "Fora de escopo", "fl_finalizadora": "S", "tp_finalizacao": "SEM_CADASTRO"}
+    ],
+    "tb_protocolo": [
+      {"id_protocolo": "P-1001", "ds_categoria": "Categoria A", "nm_sistema_destino": "Sistema X", "dt_recebimento": "2026-06-29 08:05:00", "dt_ultimo_log": "2026-06-29 11:25:00", "id_ultima_fase": 20, "id_ultima_fila": 201, "id_situacao_atual": 4, "id_ultimo_responsavel": "R02", "dt_finalizacao": "2026-06-29 11:25:00", "qt_reaberturas": 0},
+      {"id_protocolo": "P-1002", "ds_categoria": "Categoria B", "nm_sistema_destino": "Sistema Y", "dt_recebimento": "2026-06-30 16:40:00", "dt_ultimo_log": "2026-07-01 09:20:00", "id_ultima_fase": 20, "id_ultima_fila": 201, "id_situacao_atual": 4, "id_ultimo_responsavel": "R03", "dt_finalizacao": "2026-07-01 09:20:00", "qt_reaberturas": 0},
+      {"id_protocolo": "P-1003", "ds_categoria": "Categoria A", "nm_sistema_destino": "Sistema X", "dt_recebimento": "2026-07-02 09:10:00", "dt_ultimo_log": "2026-07-03 11:00:00", "id_ultima_fase": 20, "id_ultima_fila": 201, "id_situacao_atual": 4, "id_ultimo_responsavel": "R03", "dt_finalizacao": "2026-07-03 11:00:00", "qt_reaberturas": 0},
+      {"id_protocolo": "P-1004", "ds_categoria": "Categoria A", "nm_sistema_destino": null, "dt_recebimento": "2026-07-06 07:30:00", "dt_ultimo_log": "2026-07-06 07:45:00", "id_ultima_fase": 20, "id_ultima_fila": 201, "id_situacao_atual": 5, "id_ultimo_responsavel": "R03", "dt_finalizacao": "2026-07-06 07:45:00", "qt_reaberturas": 0},
+      {"id_protocolo": "P-1005", "ds_categoria": null, "nm_sistema_destino": null, "dt_recebimento": "2026-07-07 08:00:00", "dt_ultimo_log": "2026-07-07 08:02:00", "id_ultima_fase": 20, "id_ultima_fila": 201, "id_situacao_atual": 2, "id_ultimo_responsavel": "R03", "dt_finalizacao": null, "qt_reaberturas": 0}
+    ]
+  }
+}
